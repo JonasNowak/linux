@@ -10,8 +10,16 @@
 
 #define DCP_M4_SCALARS 256
 #define DCP_M4_RAW_PROPERTIES 32
+/*
+ * An external processor publishes an HDMI 2.1 (FRL) sink's TimingElements as
+ * one chunked transfer of more than 1 MiB (e.g. 1.38 MiB for a 4K120 TV), so
+ * allow up to 8 MiB per raw property and 24 MiB in all on external DCPs while
+ * keeping the tighter limits for internal panels.
+ */
 #define DCP_M4_RAW_LIMIT (1U << 20)
 #define DCP_M4_RAW_TOTAL (8U << 20)
+#define DCP_M4_EXT_RAW_LIMIT (8U << 20)
+#define DCP_M4_EXT_RAW_TOTAL (24U << 20)
 
 struct dcp_m4_scalar_property {
 	char name[64];
@@ -37,7 +45,18 @@ struct dcp_m4_properties {
 	u32 chunk_size;
 	u32 chunk_filled;
 	bool chunk_active;
+	bool external;
 };
+
+static inline u32 dcp_m4_raw_limit(const struct dcp_m4_properties *props)
+{
+	return props->external ? DCP_M4_EXT_RAW_LIMIT : DCP_M4_RAW_LIMIT;
+}
+
+static inline u32 dcp_m4_raw_total(const struct dcp_m4_properties *props)
+{
+	return props->external ? DCP_M4_EXT_RAW_TOTAL : DCP_M4_RAW_TOTAL;
+}
 
 static inline int dcp_m4_property_name(const void *name)
 {
@@ -97,14 +116,16 @@ static inline int dcp_m4_raw_set(struct dcp_m4_properties *props, u32 service,
 {
 	int slot = dcp_m4_raw_slot(props, service, name, true);
 	struct dcp_m4_raw_property *property;
+	u32 limit = dcp_m4_raw_limit(props);
+	u32 total = dcp_m4_raw_total(props);
 	void *copy = NULL;
 
 	if (slot < 0)
 		return slot;
-	if (size > DCP_M4_RAW_LIMIT || props->raw_bytes > DCP_M4_RAW_TOTAL - props->chunk_size)
+	if (size > limit || props->raw_bytes > total - props->chunk_size)
 		return -E2BIG;
 	/* Include old values and the in-progress chunk in the allocation budget. */
-	if (!take_chunk && size > DCP_M4_RAW_TOTAL - props->raw_bytes - props->chunk_size)
+	if (!take_chunk && size > total - props->raw_bytes - props->chunk_size)
 		return -ENOSPC;
 	if (take_chunk) {
 		if (!props->chunk_active || props->chunk_filled != props->chunk_size ||
@@ -149,10 +170,10 @@ static inline int dcp_m4_property_callback(void *cookie, unsigned int method,
 
 	if (method == 127) {
 		size = get_unaligned_le32(in);
-		if (!size || size > DCP_M4_RAW_LIMIT + 1 || props->chunk_active)
+		if (!size || size > dcp_m4_raw_limit(props) + 1 || props->chunk_active)
 			return -EINVAL;
 		size--;
-		if (size > DCP_M4_RAW_TOTAL - props->raw_bytes)
+		if (size > dcp_m4_raw_total(props) - props->raw_bytes)
 			return -ENOSPC;
 		props->chunk = size ? kvmalloc(size, GFP_KERNEL) : NULL;
 		if (size && !props->chunk)

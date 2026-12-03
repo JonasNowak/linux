@@ -2491,6 +2491,7 @@ static int dcp_m4_startup(struct iomfb_m4 *dcp)
 		ret = -ENOMEM;
 		goto failed;
 	}
+	r->properties->external = dcp->external;
 	r->dcp = dcp;
 	/* No surface on screen or in flight yet. */
 	r->ext_swap_surface = -1;
