@@ -191,6 +191,9 @@ const struct ane_fw_platform ane_t8112_platform = {
 	.boot_qualified = true,
 	.firmware_preloaded = true,
 	.safe_reset = false,
+};
+
+/*
  * M3 Pro (T6030) and M3 Max (T6031, also the T6034 package and both dies of
  * T6032): the H15 engine, preloaded like T8122. T6030 DAPF records, PWGATE
  * sequencing (aux-0 + 0x2b6c), 7 MiB firmware span, and J514s preload pin are
